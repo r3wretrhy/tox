@@ -1156,3 +1156,24 @@ def test_requirement_to_path_one_level_up(tmp_path: Path) -> None:
     other_req.write_text("-e ..")
     result = RequirementsFile(other_req, constraint=False).requirements
     assert result[0].requirement == str(tmp_path.parent.resolve())
+
+
+def test_join_lines_keeps_leading_and_escaped_backslashes(tmp_path: Path) -> None:
+    req = tmp_path / "requirements.txt"
+    digest = "sha256:" + "a" * 64
+    raw_lines = [
+        r"\\server\share\pkg " + "\\",
+        f"  --hash={digest}",
+        r"pkg @ file:///tmp/a" + "\\\\",
+        "b",
+    ]
+    req.write_text("\n".join(raw_lines), encoding="utf-8")
+    joined = list(RequirementsFile._join_lines(enumerate(raw_lines, start=1)))
+    assert joined == [
+        (1, rf"\\server\share\pkg   --hash={digest}"),
+        (3, r"pkg @ file:///tmp/a\b"),
+    ]
+    parsed = RequirementsFile(req, constraint=False)
+    reqs = [str(r.requirement) for r in parsed.requirements]
+    assert r"pkg @ file:///tmp/a\b" in reqs
+    assert any(r.endswith(r"\\server\share\pkg") for r in reqs)
